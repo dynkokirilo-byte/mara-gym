@@ -45,7 +45,7 @@ function build() {
   $('#track').innerHTML = CATS.map((c, i) => `<div class="chap" id="cat-${c.id}" data-chap="${c.id}">
       <span class="chap__latin">${c.latin}</span>
       <h3 class="chap__name">${c.name}</h3>
-      <span class="chap__n">${String(i + 1).padStart(2, '0')} / ${String(CATS.length).padStart(2, '0')} · ${count(c.id)} ${plural(count(c.id), 'модель', 'моделі', 'моделей')}</span>
+      <span class="chap__n">${String(i + 1).padStart(2, "0")} / ${String(CATS.length).padStart(2, "0")} · <span class="chap__c">${count(c.id)} ${plural(count(c.id), "модель", "моделі", "моделей")}</span></span>
       <p class="chap__note">${c.note}</p>
     </div>` + PRODUCTS.filter(p => p.cat === c.id).map(p => cardHTML(p)).join('')).join('') +
     `<div class="cat__end"><h3 class="h2">Не знаєш, що взяти?</h3><p>Посунь температуру, і ми зберемо образ під погоду за вікном.</p><a class="btn" href="#fit"><span>Підібрати під погоду</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>`;
@@ -99,6 +99,7 @@ const cat = $('#catalog'), track = $('#track'), railFill = $('#railFill');
 let H = { on: false, dist: 0, top: 0, chaps: [] };
 function measureCat() {
   const want = fine.matches && innerWidth >= 1024;
+  if (want && (F.cat || F.brands.size)) { F.cat = ''; F.brands.clear(); applyFilter(); }
   cat.classList.toggle('is-h', want);
   if (!want) { H.on = false; cat.style.height = ''; track.style.transform = ''; return; }
   H.on = true;
@@ -127,6 +128,7 @@ function goCat(id) {
     const c = H.chaps.find(c => c.id === id);
     lenis.scrollTo(H.top + (c ? c.x : 0), { duration: 1.6 });
   } else {
+    if ((F.cat || F.brands.size) && (F.cat !== id || !PRODUCTS.some(p => p.cat === id && match(p, F)))) { F.cat = ''; F.brands.clear(); applyFilter(); }
     const el = document.getElementById('cat-' + id);
     if (el) lenis.scrollTo(el, { offset: -(parseFloat(getComputedStyle(root).getPropertyValue('--hdr')) + 16), duration: 1.4 });
   }
@@ -151,6 +153,96 @@ document.addEventListener('click', (e) => {
 document.addEventListener('click', (e) => { if (e.target.closest('[data-demo]')) { e.preventDefault(); toast('Це демо для портфоліо: замовлення й оплати тут немає'); } });
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600); }
+
+/* ---------- filters: bottom sheet on phone and tablet (the desktop catalog scrolls sideways instead) ---------- */
+const flt = $('#flt'), fltCats = $('#fltCats'), fltBrands = $('#fltBrands'), fltGo = $('#fltGo'), fltReset = $('#fltReset'), pill = $('#fltPill');
+const F = { cat: '', brands: new Set() }; // applied to the catalog
+let D = { cat: '', brands: new Set() }; // draft while the sheet is open
+let fltOpen = false, fltFocus = null;
+function match(p, s) { return (!s.cat || p.cat === s.cat) && (!s.brands.size || s.brands.has(p.brand)); }
+const things = (n) => `${n} ${plural(n, 'річ', 'речі', 'речей')}`;
+function renderFlt(keep) {
+  const nCat = (c) => PRODUCTS.filter(p => match(p, { cat: c, brands: D.brands })).length;
+  const nBrand = (b) => PRODUCTS.filter(p => (!D.cat || p.cat === D.cat) && p.brand === b).length;
+  fltCats.innerHTML = [{ id: '', short: 'Усе', latin: 'All' }, ...CATS].map(c => {
+    const n = nCat(c.id), on = D.cat === c.id;
+    const pic = c.id ? `<span class="frow__img"><img src="${img(c.cover, byId[c.cover].views[0], true)}" alt="" loading="lazy"></span>` : '<span class="frow__img frow__img--all"><svg aria-hidden="true"><use href="#i-ghost"/></svg></span>';
+    return `<button type="button" class="frow" role="radio" data-fc="${c.id}" aria-checked="${on}" ${n || on ? '' : 'disabled'}>${pic}<span class="frow__t"><b>${c.short}</b><i>${c.latin}</i></span><span class="frow__n">${n}</span></button>`;
+  }).join('');
+  fltBrands.innerHTML = Object.entries(BRANDS).map(([k, v]) => {
+    const n = nBrand(k), on = D.brands.has(k);
+    return `<button type="button" class="fchip" data-fb="${k}" aria-pressed="${on}" ${n || on ? '' : 'disabled'}>${v}<span>${n}</span></button>`;
+  }).join('');
+  const n = PRODUCTS.filter(p => match(p, D)).length;
+  fltGo.disabled = !n;
+  fltGo.firstElementChild.textContent = n ? `Показати ${things(n)}` : 'Нічого не знайшлось';
+  fltReset.disabled = !D.cat && !D.brands.size;
+  if (keep) $(keep, flt)?.focus({ preventScroll: true });
+}
+function applyFilter() {
+  let n = 0, first = true;
+  $$('.card', track).forEach(el => { const ok = match(byId[el.dataset.open], F); el.hidden = !ok; if (ok) n++; });
+  $$('.chap', track).forEach(ch => {
+    const any = PRODUCTS.some(p => p.cat === ch.dataset.chap && match(p, F));
+    ch.hidden = !any; ch.classList.toggle("is-first", any && first); if (any) first = false;
+    const m = PRODUCTS.filter(p => p.cat === ch.dataset.chap && match(p, F)).length;
+    $(".chap__c", ch).textContent = `${m} ${plural(m, "модель", "моделі", "моделей")}`;
+  });
+  const k = (F.cat ? 1 : 0) + F.brands.size;
+  $('#catCount').textContent = n;
+  $('#fltN').textContent = k; $('#fltN').hidden = !k;
+  $('#catReset').hidden = !k;
+  pill.setAttribute('aria-label', k ? `Фільтри: вибрано ${k}` : 'Фільтри');
+}
+function openFlt() {
+  if (fltOpen) return;
+  fltOpen = true; fltFocus = document.activeElement;
+  D = { cat: F.cat, brands: new Set(F.brands) };
+  renderFlt();
+  flt.hidden = false;
+  lenis.stop(); root.style.overflow = 'hidden';
+  requestAnimationFrame(() => requestAnimationFrame(() => flt.classList.add('is-open')));
+  setTimeout(() => $('.flt__sheet', flt).focus({ preventScroll: true }), 80);
+}
+function closeFlt() {
+  if (!fltOpen) return;
+  fltOpen = false;
+  flt.classList.remove('is-open');
+  setTimeout(() => { if (!fltOpen) flt.hidden = true; }, 500);
+  root.style.overflow = ''; lenis.start();
+  fltFocus?.focus?.({ preventScroll: true });
+}
+const toCatalog = () => lenis.scrollTo(cat, { duration: 1.2, force: true });
+fltCats.addEventListener('click', (e) => { const b = e.target.closest('[data-fc]'); if (!b || b.disabled) return; D.cat = b.dataset.fc; renderFlt(`[data-fc="${D.cat}"]`); });
+fltBrands.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fb]'); if (!b || b.disabled) return;
+  const k = b.dataset.fb; if (D.brands.has(k)) D.brands.delete(k); else D.brands.add(k);
+  renderFlt(`[data-fb="${k}"]`);
+});
+fltReset.addEventListener('click', () => { D = { cat: '', brands: new Set() }; renderFlt('[data-fc=""]'); });
+fltGo.addEventListener('click', () => { F.cat = D.cat; F.brands = new Set(D.brands); applyFilter(); closeFlt(); requestAnimationFrame(toCatalog); });
+$('#catReset').addEventListener('click', () => { F.cat = ''; F.brands.clear(); applyFilter(); toCatalog(); });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-filters]')) { e.preventDefault(); openFlt(); return; }
+  if (e.target.closest('[data-flt-close]')) closeFlt();
+});
+document.addEventListener('keydown', (e) => {
+  if (!fltOpen) return;
+  if (e.key === 'Escape') closeFlt();
+  if (e.key === 'Tab') {
+    const f = $$('button:not(:disabled)', flt).filter(x => x.offsetParent !== null);
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  }
+});
+// the floating button shows only while the catalog grid is on screen
+let pillOn = false;
+function updatePill() {
+  let on = false;
+  if (!H.on && !ppOpen && !fltOpen) { const r = cat.getBoundingClientRect(); on = r.top < innerHeight * 0.45 && r.bottom > innerHeight * 0.8; }
+  if (on !== pillOn) { pillOn = on; pill.classList.toggle('is-on', on); }
+}
 
 /* ---------- 3D tilt on hover (desktop only) ---------- */
 const tilts = new Map();
@@ -379,6 +471,7 @@ function frame(t) {
   scrollY = window.scrollY;
   updateIntro();
   updateCat();
+  updatePill();
   updateTilts(t);
   const wind = clamp(velocity * 0.04, -3, 3);
   for (const g of garlands) g.step(dt, t, { px, py, pvx, pvy, wind });
