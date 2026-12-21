@@ -19,6 +19,10 @@ for (const s of list.split(',')) {
   if (name === 'intro') await to(0), await wait(800);
   if (name === 'spin') await to(dims.introEnd * 0.25);
   if (name === 'lift') await to(dims.introEnd * (0.47 + 0.53 * (+arg || 0.5)));
+  if (name === 'liftmv') { // shot while the sheet is still moving up
+    const L = (v) => dims.introEnd * (0.47 + 0.53 * v), x = +arg || 0.5;
+    for (let i = 0; i <= 12; i++) { await page.evaluate((y) => { window.MARA_LENIS ? window.MARA_LENIS.scrollTo(y, { immediate: true, force: true }) : scrollTo(0, y); }, L(x - 0.2 + 0.2 * i / 12)); await wait(40); }
+  }
   if (name === 'hero') await to(dims.introEnd + 2);
   if (name === 'cat') await to(dims.cat + (+arg || 0) * Math.max(0, dims.catH - +h));
   if (name === 'catpx') await to(dims.cat + (+arg || 0));
@@ -26,6 +30,7 @@ for (const s of list.split(',')) {
   if (name === 'gift') await to(dims.gift + (+arg || 0));
   if (name === 'end') await to(dims.max);
   if (name === 'pp') { await page.evaluate((id) => { document.querySelector(`[data-open="${id}"]`).click(); }, arg || 'requiem-pants'); await wait(1200); }
+  if (name === 'key') { for (const k of arg.split('+')) { await page.keyboard.press(k); await wait(250); } await wait(700); }
   if (name === 'ppscroll') { await page.evaluate(() => { const s = document.querySelector('.pp__sheet'); s.scrollTop = 900; document.querySelector('.pp__info').scrollTop = 600; }); await wait(500); }
   if (name === 'temp') { await page.evaluate((v) => { const i = document.getElementById('tempIn'); i.value = v; i.dispatchEvent(new Event('input')); }, arg); await wait(900); }
   if (name === 'hover') { const [x, y] = arg.split('x').map(Number); await page.mouse.move(x - 40, y - 30); await page.mouse.move(x, y, { steps: 8 }); await wait(700); }

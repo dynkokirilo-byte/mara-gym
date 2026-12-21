@@ -1,5 +1,5 @@
 import Lenis from 'lenis';
-import { CATS, PRODUCTS, byId } from './data.js';
+import { CATS, PRODUCTS, BRANDS, byId } from './data.js';
 import { Garland } from './garland.js';
 import { Snow, FitWeather } from './snow.js';
 
@@ -16,19 +16,19 @@ const BADGE = { 'Хіт': 'hot', 'Новинка': 'new', 'Лімітка': 'lim
 
 /* ---------- markup from data ---------- */
 function cardHTML(p, { tag = 'a', tilt = true, small = true } = {}) {
-  const alt = p.views.includes('back') ? 'back' : p.views.includes('look') ? 'look' : null;
+  const [main, alt] = p.views;
   return `<a class="card" href="#p/${p.id}" data-open="${p.id}" ${tilt ? 'data-tilt' : ''}>
     <div class="card__in">
       <div class="card__img">
         ${p.badge ? `<span class="badge badge--${BADGE[p.badge]}">${p.badge}</span>` : ''}
-        <img src="${img(p.id, 'front', small)}" width="480" height="600" alt="${p.name} ${p.model}, ${p.color.toLowerCase()}" loading="lazy" decoding="async">
+        <img src="${img(p.id, main, small)}" width="480" height="600" alt="${BRANDS[p.brand]} ${p.model}, ${p.name.toLowerCase()}, ${p.color.toLowerCase()}" loading="lazy" decoding="async">
         ${alt ? `<img class="alt" src="${img(p.id, alt, small)}" width="480" height="600" alt="" loading="lazy" decoding="async">` : ''}
         <span class="glare"></span>
       </div>
       <div class="card__meta">
         <span class="card__model">${p.model}</span>
         <span class="card__price">${money(p.price)}</span>
-        <span class="card__name">${p.name}${p.old ? ` · <s>${money(p.old)}</s>` : ''}</span>
+        <span class="card__name"><b>${BRANDS[p.brand]}</b> · ${p.name}${p.old ? ` · <s>${money(p.old)}</s>` : ''}</span>
       </div>
     </div>
   </a>`;
@@ -38,7 +38,7 @@ function build() {
   const count = (c) => PRODUCTS.filter(p => p.cat === c).length;
   $('#tiles').innerHTML = CATS.map(c => `<li class="tile"><a href="#cat-${c.id}" data-cat="${c.id}" data-tilt>
       <div class="tile__card">
-        <div class="tile__img"><img src="${img(c.cover, 'front', true)}" width="480" height="600" alt="" decoding="async"><span class="glare"></span><span class="tile__latin">${c.latin}</span></div>
+        <div class="tile__img"><img src="${img(c.cover, byId[c.cover].views[0], true)}" width="480" height="600" alt="" decoding="async"><span class="glare"></span><span class="tile__latin">${c.latin}</span></div>
         <div class="tile__lab"><span class="tile__name">${c.short}</span><span class="tile__n">${count(c.id)} ${plural(count(c.id), 'модель', 'моделі', 'моделей')}</span></div>
       </div></a></li>`).join('');
 
@@ -53,9 +53,9 @@ function build() {
 
   $('#railLabels').innerHTML = CATS.map(c => `<button type="button" data-rail="${c.id}">${c.short}</button>`).join('');
 
-  $('#giftList').innerHTML = ['nocturne-hoodie', 'requiem-pants', 'mara-beanie'].map(id => {
+  $('#giftList').innerHTML = ['wolf-cross-beanie', 'olympia-straps', 'mantra-bag'].map(id => {
     const p = byId[id];
-    return `<li><a href="#p/${id}" data-open="${id}"><img src="${img(id, 'front', true)}" alt="" loading="lazy"><span><b>${p.model}</b><span>${p.name}</span></span><em>${money(p.price)}</em></a></li>`;
+    return `<li><a href="#p/${id}" data-open="${id}"><img src="${img(id, p.views[0], true)}" alt="" loading="lazy"><span><b>${p.model}</b><span>${BRANDS[p.brand]} · ${p.name}</span></span><em>${money(p.price)}</em></a></li>`;
   }).join('');
 
   const ticks = [];
@@ -187,20 +187,44 @@ function updateTilts(t) {
 /* ---------- product page ---------- */
 const pp = $('#pp'), slides = $('#ppSlides'), thumbs = $('#ppThumbs');
 let ppOpen = null, ppIdx = 0, ppPushed = false, lastFocus = null;
-const VIEW_NAME = { front: 'спереду', back: 'ззаду', detail: 'принт зблизька', look: 'в образі' };
+const VIEW_NAME = { front: 'спереду', back: 'ззаду', on: 'на моделі', onb: 'на моделі ззаду', detail: 'зблизька', look: 'в образі', flat: 'розкладені', side: 'збоку', set: 'комплект', box: 'коробка', closed: 'закрита коробка' };
 function related(p) {
   const pairs = { pants: ['hoodies', 'tees', 'zips'], rash: ['pants', 'zips', 'hoodies'], tees: ['pants', 'zips', 'acc'], hoodies: ['pants', 'rash', 'acc'], zips: ['pants', 'tees', 'rash'], acc: ['hoodies', 'pants', 'tees'] };
   return pairs[p.cat].map(c => PRODUCTS.find(x => x.cat === c && x.id !== p.id)).filter(Boolean);
 }
+// Desktop gallery: the photo is letterboxed, so continue its outermost pixels into the empty bands
+// (grey flat-lays get grey bands, dark studio shots get their own dark backdrop).
+function edgeFill(im) {
+  const fig = im.parentElement;
+  if (innerWidth < 1024 || !im.naturalWidth) { fig.style.background = ''; return; }
+  const c = document.createElement('canvas'), S = 48; c.width = S; c.height = S;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, S, S);
+  const sides = fig.clientWidth / fig.clientHeight > im.naturalWidth / im.naturalHeight;
+  const line = (at) => {
+    const d = sides ? x.getImageData(at, 0, 1, S).data : x.getImageData(0, at, S, 1).data, stops = [];
+    for (let i = 0; i < 12; i++) {
+      let r = 0, g = 0, b = 0;
+      for (let j = 0; j < 4; j++) { const k = (i * 4 + j) * 4; r += d[k]; g += d[k + 1]; b += d[k + 2]; }
+      stops.push(`rgb(${r >> 2},${g >> 2},${b >> 2}) ${((i + 0.5) / 12 * 100).toFixed(1)}%`);
+    }
+    return `linear-gradient(${sides ? 180 : 90}deg, ${stops.join(',')})`;
+  };
+  fig.style.background = sides
+    ? `${line(0)} left / 50.5% 100% no-repeat, ${line(S - 1)} right / 50.5% 100% no-repeat`
+    : `${line(0)} top / 100% 50.5% no-repeat, ${line(S - 1)} bottom / 100% 50.5% no-repeat`;
+}
+addEventListener('resize', () => $$('.pp__slide img', slides).forEach(edgeFill));
+
 function openProduct(id, push = true) {
   const p = byId[id];
   if (!p) return;
   lastFocus = document.activeElement;
   ppOpen = id; ppIdx = 0;
   const catName = CATS.find(c => c.id === p.cat).name;
-  slides.innerHTML = p.views.map((v, i) => `<figure class="pp__slide" style="margin:0"><img src="${img(id, v)}" width="1000" height="1250" alt="${p.name} ${p.model}: ${VIEW_NAME[v]}" ${i ? 'loading="lazy"' : ''} decoding="async"></figure>`).join('');
+  slides.innerHTML = p.views.map((v, i) => `<figure class="pp__slide" style="margin:0"><img src="${img(id, v)}" width="1000" height="1250" alt="${BRANDS[p.brand]} ${p.model}, ${p.name.toLowerCase()}: ${VIEW_NAME[v]}" ${i ? 'loading="lazy"' : ''} decoding="async"></figure>`).join('');
   thumbs.innerHTML = p.views.map((v, i) => `<button type="button" aria-label="Фото ${i + 1}: ${VIEW_NAME[v]}"${i === 0 ? ' class="on"' : ''}><img src="${img(id, v, true)}" alt=""></button>`).join('');
-  $('#ppCat').textContent = catName;
+  $$('.pp__slide img', slides).forEach(im => { if (im.complete) edgeFill(im); else im.addEventListener('load', () => edgeFill(im), { once: true }); });
+  $('#ppCat').textContent = `${BRANDS[p.brand]} · ${catName}`;
   $('#ppModel').textContent = p.model;
   $('#ppTitle').textContent = `${p.name} · ${p.color}`;
   $('#ppPrice').innerHTML = money(p.price) + (p.old ? `<s>${money(p.old)}</s>` : '');
@@ -292,18 +316,19 @@ let place = 'gym';
 const WORDS = [[-15, 'Frostbite'], [-5, 'Frost'], [3, 'Cold'], [12, 'Chill'], [19, 'Mild'], [26, 'Warm'], [99, 'Inferno']];
 function outfit(t, where) {
   const L = (role, id) => ({ role, id });
-  if (t <= -10) return { tip: where === 'gym' ? 'Лютий мороз. До залу йди в зіпці поверх худі, під низом рашгард. У залі знімаєш два верхні шари й одразу працюєш у теплому.' : 'На вулиці в такий мороз база вирішує все: рашгард тримає тепло, худі й зіпка поверх, шапка обов\'язково.',
-    set: [L('Верхній шар', 'crypt-zip'), L('Утеплення', 'nocturne-hoodie'), L('База', 'spine-rash'), L('Низ', 'requiem-pants'), L('Голова', 'mara-beanie')] };
-  if (t <= 0) return { tip: where === 'gym' ? 'Морозно, але без фанатизму. Новорічне худі в дорогу, під ним рашгард з хребтом, шапку не забудь.' : 'Біля нуля на вулиці працюй у рашгарді з довгим рукавом, худі поверх на розминку.',
-    set: [L('Верхній шар', 'frostbite-hoodie'), L('База', 'spine-rash'), L('Низ', 'requiem-pants'), L('Голова', 'mara-beanie')] };
-  if (t <= 8) return { tip: where === 'gym' ? 'Холодно й сиро. Худі в дорогу, у залі лишаєшся у футболці. Широкі штани не продуває.' : 'Прохолодно: на вулиці тренуйся в рашгарді, худі накинь між підходами.',
-    set: where === 'gym' ? [L('Верхній шар', 'nocturne-hoodie'), L('В залі', 'haunted-tee'), L('Низ', 'cathedral-pants'), L('Для тяги', 'grip-straps')] : [L('Верхній шар', 'nocturne-hoodie'), L('База', 'spine-rash'), L('Низ', 'cathedral-pants')] };
-  if (t <= 15) return { tip: 'Міжсезоння. Зіпку легко зняти й зав\'язати на поясі, під нею футболка, штани світлі, бо вже можна.',
-    set: [L('Верхній шар', 'vespers-zip'), L('В залі', where === 'gym' ? 'haunted-tee' : 'thorn-rash'), L('Низ', 'vigil-pants')] };
-  if (t <= 22) return { tip: 'Тепло. Футболка й штани, нічого зайвого. Лямки в кишеню: сьогодні день спини.',
-    set: [L('Верх', 'bone-tee'), L('Низ', 'cathedral-pants'), L('Для тяги', 'grip-straps')] };
-  return { tip: where === 'gym' ? 'Пекло. Стрінгер і шорти, у залі кондиціонер усе одно не впорається.' : 'Спека на вулиці: короткий рашгард захистить плечі від сонця, шорти не заважають присідати.',
-    set: [L('Верх', where === 'gym' ? 'grave-tank' : 'thorn-rash'), L('Низ', 'graveyard-shorts'), L('Для тяги', 'grip-straps')] };
+  const gym = where === 'gym';
+  if (t <= -10) return { tip: gym ? 'Лютий мороз. До залу йди в зіпці поверх худі, під низом компресійний лонгслів. У залі знімаєш два верхні шари й одразу працюєш у теплому.' : 'На вулиці в такий мороз база вирішує все: компресійний лонгслів тримає тепло, худі й зіпка поверх, шапка обов\'язково.',
+    set: [L('Верхній шар', 'nfgu-zip'), L('Утеплення', 'for-our-sins-hoodie'), L('База', 'wlvs-compression'), L('Низ', 'stone-code-pants'), L('Голова', 'wolf-cross-beanie')] };
+  if (t <= 0) return { tip: gym ? 'Морозно, але без фанатизму. Худі в дорогу, під ним компресійний лонгслів, шапку не забудь.' : 'Біля нуля на вулиці працюй у компресійному лонгсліві, худі поверх на розминку.',
+    set: [L('Верхній шар', 'reapers-ascension-hoodie'), L('База', 'wlvs-compression-cream'), L('Низ', 'revenge-joggers'), L('Голова', 'barbed-beanie')] };
+  if (t <= 8) return { tip: gym ? 'Холодно й сиро. Худі в дорогу, у залі лишаєшся у футболці. Широкі штани не продуває.' : 'Прохолодно: на вулиці тренуйся в лонгсліві, худі накинь між підходами.',
+    set: gym ? [L('Верхній шар', 'divine-touch-hoodie'), L('В залі', 'crown-of-thorns-tee'), L('Низ', 'revenge-joggers'), L('Для тяги', 'olympia-straps')] : [L('Верхній шар', 'divine-touch-hoodie'), L('База', 'wlvs-compression'), L('Низ', 'stone-code-pants')] };
+  if (t <= 15) return { tip: 'Міжсезоння. Зіпку легко зняти й зав\'язати на поясі, під нею футболка, а капрі вже можна.',
+    set: [L('Верхній шар', 'chrome-wolf-zip'), L('В залі', gym ? 'mighty-protector-tee' : 'wlvs-compression-cream'), L('Низ', 'spinea-capri')] };
+  if (t <= 22) return { tip: 'Тепло. Футболка й шорти, нічого зайвого. Лямки в сумку: сьогодні день спини.',
+    set: [L('Верх', 'divine-touch-tee'), L('Низ', 'hollow-virtue-shorts'), L('Для тяги', 'olympia-straps'), L('З собою', 'mantra-bag')] };
+  return { tip: gym ? 'Пекло. Коротка футболка й шорти, у залі кондиціонер усе одно не впорається.' : 'Спека на вулиці: широка коротка футболка не липне до тіла, шорти не заважають присідати.',
+    set: [L('Верх', 'for-our-sins-tee'), L('Низ', 'hollow-virtue-shorts'), L('Для тяги', 'olympia-straps')] };
 }
 let lastKey = '';
 function updateFit() {

@@ -31,34 +31,74 @@ function init() {
   const ortho = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const sheetMat = new ShaderMaterial({
     blending: NoBlending, depthTest: false, depthWrite: false, toneMapped: false,
-    uniforms: { uLift: { value: 0 }, uTime: { value: 0 }, uRes: { value: [1, 1] }, uGhost: { value: [0.5, 0.5] }, uGhostR: { value: 0.08 }, uChaos: { value: 0 } },
+    uniforms: {
+      uLift: { value: 0 }, uTime: { value: 0 }, uRes: { value: [1, 1] }, uGhost: { value: [0.5, 0.5] }, uGhostR: { value: 0.08 }, uChaos: { value: 0 },
+      uDrag: { value: 0 }, uMouse: { value: [0.5, -1] }, uMouseV: { value: 0 },
+    },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    // The hem is a ghost's sheet: pointed tongues that hang down, each swaying on its own and bending
+    // more towards the tip; soft folds run up from every tongue; the last few pixels are see-through;
+    // when the sheet moves fast the tongues stretch and leave a trail of mist.
     fragmentShader: `
       precision highp float;
       varying vec2 vUv;
-      uniform float uLift, uTime, uGhostR, uChaos; uniform vec2 uRes, uGhost;
+      uniform float uLift, uTime, uGhostR, uChaos, uDrag, uMouseV; uniform vec2 uRes, uGhost, uMouse;
       float ease(float t){ return t < .5 ? 4.*t*t*t : 1. - pow(-2.*t + 2., 3.) / 2.; }
+      float hash(float n){ return fract(sin(n * 127.1) * 43758.5453); }
+      float vnoise(vec2 p){
+        vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+        float n = i.x + i.y * 57.;
+        return mix(mix(hash(n), hash(n + 1.), f.x), mix(hash(n + 57.), hash(n + 58.), f.x), f.y);
+      }
+      float fbm(vec2 p){ return vnoise(p) * .55 + vnoise(p * 2.07 + 3.7) * .3 + vnoise(p * 4.31 + 9.1) * .15; }
       void main(){
         vec2 uv = vUv;
-        float aspect = uRes.x / uRes.y;
-        float base = mix(-0.3, 1.36, ease(uLift));
-        float N = aspect > 1.2 ? 5. : 3.;
-        float x = uv.x * N + 0.18 * sin(uTime * 0.9 + uv.x * 3.1) * (0.3 + uChaos) + 0.5;
-        float f = fract(x) - 0.5;
-        float tooth = pow(abs(f) * 2., 1.45);
-        float amp = 0.075 + 0.05 * uChaos;
-        float wave = 0.022 * sin(uv.x * 5.3 + uTime * 1.7) + 0.014 * sin(uv.x * 12.7 - uTime * 2.6);
-        float hem = base - amp * (1. - tooth) + wave * (0.35 + uChaos);
-        float px = 1.5 / uRes.y;
+        float aspect = uRes.x / uRes.y, t = uTime;
+        float pull = max(uDrag, 0.), push = max(-uDrag, 0.);
+        float base = mix(-0.34, 1.46, ease(uLift));
+        base += 0.014 * sin(uv.x * 4.1 + t * 1.3) + 0.008 * sin(uv.x * 9.7 - t * 2.1) * (0.4 + uChaos);
+        float N = aspect > 1.2 ? 6.5 : 3.6;
+        // how far below the baseline we are: 0 at the base, 1 near the tips
+        float depth01 = clamp((base - uv.y) / 0.2, 0., 1.);
+        float bend = depth01 * depth01;
+        // sway field: smooth in x so neighbouring tongues move differently but never tear apart
+        float sway = (0.13 + 0.2 * uChaos) * sin(t * 1.15 + uv.x * 5.3)
+                   + (0.07 + 0.12 * uChaos) * sin(t * 2.3 - uv.x * 11.9 + 1.3)
+                   + 0.35 * uMouseV * exp(-pow((uv.x - uMouse.x) * aspect, 2.) / 0.025) * exp(-pow(uv.y - uMouse.y, 2.) / 0.03);
+        float u = uv.x * N + 0.25 * sin(uv.x * 2.3 + t * 0.32) + sway * bend * N * 0.09;
+        float id = floor(u), f = fract(u);
+        float s = abs(2. * f - 1.);              // 0 on a tongue's centre line, 1 where two tongues meet
+        float len = 0.72 + 0.56 * hash(id + 3.) ; // every tongue has its own length
+        len *= 1. + 0.14 * sin(t * (1.4 + hash(id) * 0.9) + id * 2.3);
+        float amp = (0.085 + 0.03 * uChaos + 0.04 * pull - 0.025 * push) * len;
+        float hem = base - amp * pow(1. - s, 1.75);
+        // small ripples running along the edge, stronger towards the tips
+        hem += 0.0035 * sin(uv.x * 46. - t * 5.2) * (0.35 + uChaos + pull) * (0.3 + 0.7 * (1. - s));
+        float px = 1.4 / uRes.y;
         float inside = smoothstep(hem - px, hem + px, uv.y);
-        float edge = clamp((uv.y - hem) / 0.07, 0., 1.);
-        vec3 col = mix(vec3(0.86), vec3(1.), smoothstep(0., 1., edge));
-        vec2 d = (uv - uGhost) * vec2(aspect, 1.);
-        float sh = exp(-dot(d * vec2(1., 4.), d * vec2(1., 4.)) / (uGhostR * uGhostR)) * 0.085;
-        col -= sh;
-        float below = (1. - inside) * exp(-(hem - uv.y) / 0.035) * 0.32 * step(0.002, uLift);
-        float a = max(inside, below);
-        gl_FragColor = vec4(col * inside, a);
+        float d = max(uv.y - hem, 0.);
+
+        // folds that gather into each tongue, lit from the upper left
+        float k = exp(-d / 0.07);
+        float ridge = 0.5 - 0.5 * cos(6.2832 * f);
+        float side = sin(6.2832 * f);
+        float cloth = (fbm(vec2(uv.x * aspect * 2.2, uv.y * 1.6 - t * 0.04)) - 0.5) * exp(-d / 0.32);
+        vec3 col = vec3(1.) - k * (0.035 * (1. - ridge) + 0.018 * side) - cloth * 0.035;
+        col = mix(col, col * vec3(0.975, 0.983, 1.), k);
+        // the ghost's soft contact shadow on the sheet
+        vec2 g = (uv - uGhost) * vec2(aspect, 1.);
+        col -= exp(-dot(g * vec2(1., 4.), g * vec2(1., 4.)) / (uGhostR * uGhostR)) * 0.085;
+
+        // a hair of see-through right at the edge
+        float aIn = inside * (0.75 + 0.25 * smoothstep(0., 3. * px, d));
+
+        // mist trailing below the hem while the sheet moves
+        float gap = max(hem - uv.y, 0.);
+        float n = fbm(vec2(uv.x * aspect * 5.5, uv.y * 4.2 - t * 0.55 - uLift * 6.));
+        float mist = smoothstep(0.5, 0.95, n) * exp(-gap / (0.018 + 0.02 * pull)) * (0.04 + 0.24 * pull + 0.06 * uChaos);
+        mist *= (1. - inside) * step(0.001, uLift) * (1. - smoothstep(0.92, 1., uLift));
+
+        gl_FragColor = vec4(col * aIn + vec3(mist), aIn + mist);
       }`,
   });
   sheetScene.add(new Mesh(new PlaneGeometry(2, 2), sheetMat));
@@ -170,7 +210,11 @@ function init() {
 
   /* ---- motion ---- */
   let ang = 0, angV = 0, lastSpin = I.spin, kick = 0, born = 0, mx = 0, my = 0, smx = 0, smy = 0;
-  addEventListener('pointermove', (e) => { mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5; }, { passive: true });
+  let lastLift = I.lift, drag = 0, ux = 0.5, uy = -1, pux = 0.5, mvx = 0;
+  addEventListener('pointermove', (e) => {
+    mx = e.clientX / innerWidth - 0.5; my = e.clientY / innerHeight - 0.5;
+    ux = e.clientX / innerWidth; uy = 1 - e.clientY / (canvas.clientHeight || innerHeight);
+  }, { passive: true });
   const noise = (t, s) => Math.sin(t * 1.31 + s) * 0.5 + Math.sin(t * 2.17 + s * 2.3) * 0.3 + Math.sin(t * 4.73 + s * 1.7) * 0.2;
   let last = performance.now(), wasActive = true;
 
@@ -198,7 +242,7 @@ function init() {
 
     // follow the sheet up while it lifts
     const e = I.lift < 0.5 ? 4 * I.lift ** 3 : 1 - Math.pow(-2 * I.lift + 2, 3) / 2;
-    const liftUv = (Math.max(0, (-0.3 + 1.66 * e) + 0.3)) ;
+    const liftUv = 1.8 * e; // same travel as the sheet baseline in the shader
     const yOff = ((innerHeight - Hh) / 2) * -1;
     holder.position.y = (liftUv * Hh + yOff + Math.sin(t * 1.4) * 3 + noise(t * 0.7, 11) * 2 * (1 + speed * 3)) * (visH / Hh);
     holder.position.x = noise(t * 0.6, 5) * 2.2 * (visH / Hh) * (1 + speed * 2);
@@ -230,7 +274,16 @@ function init() {
     sheetMat.uniforms.uGhostR.value = (scale * 116 / visH) * 0.55 * (1 - I.lift);
     sheetMat.uniforms.uLift.value = I.lift;
     sheetMat.uniforms.uTime.value = t;
-    sheetMat.uniforms.uChaos.value = Math.min(1, speed + Math.sin(I.lift * Math.PI) * 0.8);
+    sheetMat.uniforms.uChaos.value = Math.min(1, speed + Math.sin(I.lift * Math.PI) * 0.6);
+    // the hem stretches while the sheet rises fast and bunches up when it comes back down
+    const lv = (I.lift - lastLift) / Math.max(dt, 1e-3); lastLift = I.lift;
+    const want = Math.max(-1, Math.min(1, lv * 1.5));
+    drag += (want - drag) * (Math.abs(want) > Math.abs(drag) ? 0.22 : 0.035);
+    const vx = Math.max(-3, Math.min(3, (ux - pux) / Math.max(dt, 1e-3))); pux = ux;
+    mvx += (vx - mvx) * 0.1;
+    sheetMat.uniforms.uDrag.value = drag;
+    sheetMat.uniforms.uMouse.value = [ux, uy];
+    sheetMat.uniforms.uMouseV.value = mvx;
 
     renderer.autoClear = true;
     renderer.render(sheetScene, ortho);

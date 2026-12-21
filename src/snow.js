@@ -1,6 +1,6 @@
 // Page snow (2D canvas): soft dots plus a few tiny crystals; drifts with scroll and the cursor.
 export class Snow {
-  constructor(canvas) { this.c = canvas; this.x = canvas.getContext('2d'); this.f = []; this.lastY = window.scrollY; this.resize(); }
+  constructor(canvas) { this.c = canvas; this.x = canvas.getContext('2d'); this.f = []; this.lastY = window.scrollY; this.gust = 0; this.resize(); }
   resize() {
     const dpr = Math.min(2, devicePixelRatio || 1);
     this.w = innerWidth; this.h = innerHeight; this.dpr = dpr;
@@ -15,17 +15,20 @@ export class Snow {
       cr: Math.random() < 0.07, rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 1.2, a: 0.25 + z * 0.55 };
   }
   step(dt, wind, px, py) {
+    // scrolling stirs the snow (faster fall, more sway) but never pushes it upward
     const x = this.x, sy = window.scrollY, dy = sy - this.lastY; this.lastY = sy;
+    const g = Math.min(1, Math.abs(dy) / Math.max(dt, 0.001) / 2400);
+    this.gust += (g - this.gust) * (g > this.gust ? 0.2 : 0.03);
     x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     x.clearRect(0, 0, this.w, this.h);
     for (const f of this.f) {
       f.ph += dt * 0.9;
-      f.y += f.vy * dt - dy * (0.15 + f.z * 0.35);
-      f.x += (Math.sin(f.ph) * f.amp * 0.6 + wind * 30 * (0.4 + f.z)) * dt;
+      f.ph += dt * this.gust * 2.5;
+      f.y += f.vy * (1 + this.gust * 1.6) * dt;
+      f.x += (Math.sin(f.ph) * f.amp * (0.6 + this.gust * 1.4) + wind * 30 * (0.4 + f.z)) * dt;
       const ddx = f.x - px, ddy = f.y - py, d2 = ddx * ddx + ddy * ddy;
-      if (d2 < 6400) { const k = (1 - d2 / 6400) * 2.2; f.x += ddx / 40 * k; f.y += ddy / 40 * k; }
+      if (d2 < 6400) { const k = (1 - d2 / 6400) * 2.2; f.x += ddx / 40 * k; f.y += Math.max(0, ddy) / 40 * k; }
       if (f.y > this.h + 12) Object.assign(f, this.make(false));
-      if (f.y < -14) f.y = this.h + 10;
       if (f.x < -12) f.x = this.w + 10; else if (f.x > this.w + 12) f.x = -10;
       x.globalAlpha = f.a;
       if (f.cr) {
