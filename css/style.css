@@ -93,20 +93,38 @@ html.gl .curtain-fb { display: none; }
   .hero__lead { padding-bottom: .5em; }
 }
 
-.tiles { --tg: clamp(8px, 1.1vw, 18px); --lab: 58px; flex: 1; min-height: 0; container-type: size; display: grid; grid-template-columns: repeat(6, max-content); align-content: end; gap: var(--tg); }
-.tiles { --tw: min(calc((100cqw - 5 * var(--tg)) / 6), calc((100cqh - var(--lab)) * .8)); }
-@media (max-width: 1099px) { .tiles { grid-template-columns: repeat(3, max-content); --lab: 48px; --tw: min(calc((100cqw - 2 * var(--tg)) / 3), calc((100cqh - 2 * var(--lab) - var(--tg)) / 2 * .8)); } }
-.tile { width: var(--tw); }
+/* плитки завжди на всю ширину; під висоту екрана підлаштовується лише висота фото (річ на сірому, тож фон зливається) */
+.tiles { --tg: clamp(8px, 1.1vw, 18px); --lab: 58px; --cols: 6; --rows: 1; --thmin: 90px; flex: 1; min-height: 0; container-type: size; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); align-content: end; gap: var(--tg);
+  --th: max(var(--thmin), min(calc((100cqw - (var(--cols) - 1) * var(--tg)) / var(--cols) * 1.25), calc((100cqh - var(--rows) * var(--lab) - (var(--rows) - 1) * var(--tg)) / var(--rows)))); }
+@media (max-width: 1099px) { .tiles { --lab: 48px; } }
+@media (max-width: 1099px) and (orientation: portrait), (max-width: 699px) { .tiles { --cols: 3; --rows: 2; --thmin: 84px; } }
+.tile { min-width: 0; }
 .tile a { display: block; text-decoration: none; perspective: 900px; }
 .tile__card { position: relative; transform-style: preserve-3d; will-change: transform; }
-.tile__img { position: relative; aspect-ratio: 4 / 5; border-radius: 3px; overflow: hidden; background: var(--paper); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .9); }
-.tile__img img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.02); transition: transform .8s var(--ease); }
+.tile__img { position: relative; height: var(--th); border-radius: 3px; overflow: hidden; background: var(--paper); box-shadow: 0 18px 40px -18px rgba(0, 0, 0, .9); }
+.tile__img img { width: 100%; height: 100%; object-fit: contain; transform: scale(1.02); transition: transform .8s var(--ease); }
 .tile a:hover .tile__img img { transform: scale(1.08); }
 .tile__lab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; height: var(--lab); padding-top: 10px; }
 .tile__name { font-family: var(--f-d); font-weight: 800; text-transform: uppercase; font-size: clamp(17px, 1.55vw, 26px); line-height: 1; letter-spacing: .01em; }
 .tile__n { font-size: 12px; color: var(--mute); white-space: nowrap; }
 .tile__latin { position: absolute; left: 10px; bottom: 8px; font-family: var(--f-g); font-weight: 800; font-size: clamp(15px, 1.5vw, 24px); color: #141416; line-height: 1; transform: translateZ(30px); filter: url(#paint-ink); }
 @media (max-width: 1099px) { .tile__lab { flex-direction: column; gap: 2px; padding-top: 7px; } .tile__name { font-size: 17px; } .tile__n { font-size: 11px; } }
+@media (max-width: 699px) {
+  .hero__in { padding-top: clamp(50px, 7.5vh, 96px); }
+  .tile__latin { left: 8px; bottom: 7px; font-size: clamp(11px, 3.3vw, 15px); }
+}
+/* телефон боком: низький екран, тож заголовок в один рядок, плитки в один ряд */
+@media (max-width: 1099px) and (max-height: 500px) and (orientation: landscape) {
+  .hero__in { padding-top: 74px; padding-bottom: 14px; gap: 14px; }
+  .hero__head .eyebrow { display: none; }
+  .hero__head { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .hero__title { font-size: clamp(28px, 9vh, 40px); max-width: none; }
+  .hero__lead { display: none; }
+  .tiles { --lab: 44px; --thmin: 60px; }
+  .tile__lab { padding-top: 6px; }
+  .tile__name { font-size: 15px; }
+  .tile__latin { left: 7px; bottom: 6px; font-size: 12px; }
+}
 
 .glare { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s; background: radial-gradient(circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 55%); mix-blend-mode: soft-light; }
 .is-tilt .glare { opacity: 1; }
