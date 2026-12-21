@@ -20,7 +20,7 @@ function cardHTML(p, { tag = 'a', tilt = true, small = true } = {}) {
   return `<a class="card" href="#p/${p.id}" data-open="${p.id}" ${tilt ? 'data-tilt' : ''}>
     <div class="card__in">
       <div class="card__img">
-        ${p.badge ? `<span class="badge badge--${BADGE[p.badge]}">${p.badge}</span>` : ''}
+        ${p.badge ? `<span class="badge badge--${BADGE[p.badge]}"><b>${p.badge}</b></span>` : ''}
         <img src="${img(p.id, main, small)}" width="480" height="600" alt="${BRANDS[p.brand]} ${p.model}, ${p.name.toLowerCase()}, ${p.color.toLowerCase()}" loading="lazy" decoding="async">
         ${alt ? `<img class="alt" src="${img(p.id, alt, small)}" width="480" height="600" alt="" loading="lazy" decoding="async">` : ''}
         <span class="glare"></span>
@@ -42,16 +42,19 @@ function build() {
         <div class="tile__lab"><span class="tile__name">${c.short}</span><span class="tile__n">${count(c.id)} ${plural(count(c.id), 'модель', 'моделі', 'моделей')}</span></div>
       </div></a></li>`).join('');
 
-  $('#track').innerHTML = CATS.map((c, i) => `<div class="chap" id="cat-${c.id}" data-chap="${c.id}">
+  $('#track').innerHTML = CATS.map((c, i) => `<div class="sec" id="cat-${c.id}" data-chap="${c.id}">
+    <div class="chap">
       <span class="chap__latin">${c.latin}</span>
       <h3 class="chap__name">${c.name}</h3>
       <span class="chap__n">${String(i + 1).padStart(2, "0")} / ${String(CATS.length).padStart(2, "0")} · <span class="chap__c">${count(c.id)} ${plural(count(c.id), "модель", "моделі", "моделей")}</span></span>
       <p class="chap__note">${c.note}</p>
-    </div>` + PRODUCTS.filter(p => p.cat === c.id).map(p => cardHTML(p)).join('')).join('') +
-    `<div class="cat__end"><h3 class="h2">Не знаєш, що взяти?</h3><p>Посунь температуру, і ми зберемо образ під погоду за вікном.</p><a class="btn" href="#fit"><span>Підібрати під погоду</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>`;
+    </div>
+    <div class="sec__grid">${PRODUCTS.filter(p => p.cat === c.id).map(p => cardHTML(p)).join('')}</div>
+  </div>`).join('') +
+    `<div class="cat__end" id="catEnd"><h3>Не знаєш, що взяти?</h3><p>Посунь температуру, і ми зберемо образ під погоду за вікном.</p><a class="btn" href="#fit"><span>Підібрати образ</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a></div>`;
   $('#catCount').textContent = PRODUCTS.length;
 
-  $('#railLabels').innerHTML = CATS.map(c => `<button type="button" data-rail="${c.id}">${c.short}</button>`).join('');
+  $('#cbarCats').innerHTML = CATS.map(c => `<button type="button" data-rail="${c.id}">${c.short}<sup>${count(c.id)}</sup></button>`).join('');
 
   $('#giftList').innerHTML = ['wolf-cross-beanie', 'olympia-straps', 'mantra-bag'].map(id => {
     const p = byId[id];
@@ -94,46 +97,51 @@ function updateIntro() {
   hdr.classList.toggle('is-solid', scrollY > introEnd + 40);
 }
 
-/* ---------- desktop: horizontal catalog ---------- */
-const cat = $('#catalog'), track = $('#track'), railFill = $('#railFill');
-let H = { on: false, dist: 0, top: 0, chaps: [] };
+/* ---------- catalog: a vertical grid; on desktop a sticky bar with the categories ---------- */
+const cat = $('#catalog'), track = $('#track'), cbar = $('#cbar'), cbarFill = $('#cbarFill');
+const wide = matchMedia('(min-width: 1100px)');
+let C = { top: 0, h: 1, secs: [] };
 function measureCat() {
-  const want = fine.matches && innerWidth >= 1024;
-  if (want && (F.cat || F.brands.size)) { F.cat = ''; F.brands.clear(); applyFilter(); }
-  cat.classList.toggle('is-h', want);
-  if (!want) { H.on = false; cat.style.height = ''; track.style.transform = ''; return; }
-  H.on = true;
-  track.style.transform = 'none';
-  const dist = Math.max(0, track.scrollWidth - innerWidth);
-  H.dist = dist;
-  cat.style.height = `${dist + innerHeight}px`;
-  H.top = cat.getBoundingClientRect().top + window.scrollY;
-  const pad = parseFloat(getComputedStyle(track).paddingLeft) || 0;
-  H.chaps = $$('.chap', track).map(el => ({ id: el.dataset.chap, x: Math.min(dist, Math.max(0, el.offsetLeft - pad)) }));
-  $$('#railLabels button').forEach((b, i) => { b.style.left = `${(H.chaps[i].x / dist) * 100}%`; });
+  C.top = cat.getBoundingClientRect().top + window.scrollY;
+  C.h = cat.offsetHeight;
+  C.secs = $$('.sec', track).map(s => ({ s, ch: $('.chap', s) }));
+  fillGaps();
   updateCat();
 }
+const hdrH = () => parseFloat(getComputedStyle(root).getPropertyValue('--hdr')) || 64;
+const catOffset = () => hdrH() + (wide.matches ? cbar.offsetHeight : 0) + 14;
 let lastRail = '';
 function updateCat() {
-  if (!H.on) return;
-  const x = clamp(scrollY - H.top, 0, H.dist);
-  track.style.transform = `translate3d(${-x}px, 0, 0)`;
-  railFill.style.width = `${(x / H.dist) * 100}%`;
-  let cur = H.chaps[0]?.id;
-  for (const c of H.chaps) if (x >= c.x - innerWidth * 0.4) cur = c.id;
-  if (cur !== lastRail) { lastRail = cur; $$('#railLabels button').forEach(b => b.classList.toggle('on', b.dataset.rail === cur)); }
+  if (!wide.matches) return;
+  cbarFill.style.transform = `scaleX(${clamp((scrollY - C.top) / Math.max(1, C.h - innerHeight))})`;
+  const line = catOffset() + innerHeight * 0.22;
+  let cur = '';
+  for (const { s, ch } of C.secs) { if (s.hidden) continue; if (!cur || ch.getBoundingClientRect().top <= line) cur = s.dataset.chap; }
+  const stuck = cbar.getBoundingClientRect().top <= hdrH() + 0.5;
+  if (stuck !== cbar._stuck) { cbar._stuck = stuck; cbar.classList.toggle('is-stuck', stuck); }
+  if (cur !== lastRail) { lastRail = cur; $$('#cbarCats button').forEach(b => b.classList.toggle('on', b.dataset.rail === cur)); }
 }
 function goCat(id) {
-  if (H.on) {
-    const c = H.chaps.find(c => c.id === id);
-    lenis.scrollTo(H.top + (c ? c.x : 0), { duration: 1.6 });
-  } else {
-    if ((F.cat || F.brands.size) && (F.cat !== id || !PRODUCTS.some(p => p.cat === id && match(p, F)))) { F.cat = ''; F.brands.clear(); applyFilter(); }
-    const el = document.getElementById('cat-' + id);
-    if (el) lenis.scrollTo(el, { offset: -(parseFloat(getComputedStyle(root).getPropertyValue('--hdr')) + 16), duration: 1.4 });
+  if ((F.cat || F.brands.size) && (F.cat !== id || !PRODUCTS.some(p => p.cat === id && match(p, F)))) { F.cat = ''; F.brands.clear(); applyFilter(); }
+  const el = $(`#cat-${id} .chap`);
+  if (el) lenis.scrollTo(el, { offset: -catOffset(), duration: 1.4 });
+}
+// no half-empty rows: on the phone an odd section opens with a wide card; on wider screens the closing cell takes what is left of the last row
+function fillGaps() {
+  $$('.sec', track).forEach(sec => {
+    const vis = $$('.card', sec).filter(c => !c.hidden);
+    vis.forEach((c, i) => c.classList.toggle('is-wide', i === 0 && vis.length % 2 === 1));
+  });
+  const end = $('#catEnd');
+  end.style.gridColumn = '';
+  const cols = getComputedStyle(track).gridTemplateColumns.split(' ').filter(v => v && v !== 'none').length;
+  if (cols > 1) {
+    const n = $$('.chap, .card', track).filter(el => el.offsetParent !== null).length;
+    const rest = (cols - n % cols) % cols;
+    end.style.gridColumn = `span ${rest || cols}`;
   }
 }
-$('#railLabels').addEventListener('click', (e) => { const b = e.target.closest('[data-rail]'); if (b) goCat(b.dataset.rail); });
+$('#cbarCats').addEventListener('click', (e) => { const b = e.target.closest('[data-rail]'); if (b) goCat(b.dataset.rail); });
 
 /* ---------- anchors ---------- */
 document.addEventListener('click', (e) => {
@@ -147,8 +155,7 @@ document.addEventListener('click', (e) => {
   if (href === '#top') { lenis.scrollTo(0, { duration: 1.8 }); return; }
   const el = document.querySelector(href);
   if (!el) return;
-  const target = el === cat ? (H.on ? H.top : el) : el;
-  lenis.scrollTo(target, { offset: el === cat && H.on ? 0 : 0, duration: 1.5 });
+  lenis.scrollTo(el, { duration: 1.5 });
 });
 document.addEventListener('click', (e) => { if (e.target.closest('[data-demo]')) { e.preventDefault(); toast('Це демо для портфоліо: замовлення й оплати тут немає'); } });
 let toastT;
@@ -182,17 +189,19 @@ function renderFlt(keep) {
 function applyFilter() {
   let n = 0, first = true;
   $$('.card', track).forEach(el => { const ok = match(byId[el.dataset.open], F); el.hidden = !ok; if (ok) n++; });
-  $$('.chap', track).forEach(ch => {
-    const any = PRODUCTS.some(p => p.cat === ch.dataset.chap && match(p, F));
-    ch.hidden = !any; ch.classList.toggle("is-first", any && first); if (any) first = false;
-    const m = PRODUCTS.filter(p => p.cat === ch.dataset.chap && match(p, F)).length;
-    $(".chap__c", ch).textContent = `${m} ${plural(m, "модель", "моделі", "моделей")}`;
+  $$('.sec', track).forEach(sec => {
+    const m = PRODUCTS.filter(p => p.cat === sec.dataset.chap && match(p, F)).length;
+    sec.hidden = !m; sec.classList.toggle('is-first', !!m && first); if (m) first = false;
+    $('.chap__c', sec).textContent = `${m} ${plural(m, 'модель', 'моделі', 'моделей')}`;
   });
+  $$("#cbarCats button").forEach(b => { const m = PRODUCTS.filter(p => p.cat === b.dataset.rail && match(p, F)).length; b.hidden = !m; b.lastElementChild.textContent = m; });
   const k = (F.cat ? 1 : 0) + F.brands.size;
   $('#catCount').textContent = n;
-  $('#fltN').textContent = k; $('#fltN').hidden = !k;
+  $$('.fbadge').forEach(b => { b.textContent = k; b.hidden = !k; });
   $('#catReset').hidden = !k;
-  pill.setAttribute('aria-label', k ? `Фільтри: вибрано ${k}` : 'Фільтри');
+  $$('[data-filters]').forEach(b => b.setAttribute('aria-label', k ? `Фільтри: вибрано ${k}` : 'Фільтри'));
+  lastRail = '';
+  measureCat();
 }
 function openFlt() {
   if (fltOpen) return;
@@ -240,7 +249,7 @@ document.addEventListener('keydown', (e) => {
 let pillOn = false;
 function updatePill() {
   let on = false;
-  if (!H.on && !ppOpen && !fltOpen) { const r = cat.getBoundingClientRect(); on = r.top < innerHeight * 0.45 && r.bottom > innerHeight * 0.8; }
+  if (!wide.matches && !ppOpen && !fltOpen) { const r = cat.getBoundingClientRect(); on = r.top < innerHeight * 0.45 && r.bottom > innerHeight * 0.8; }
   if (on !== pillOn) { pillOn = on; pill.classList.toggle('is-on', on); }
 }
 
@@ -483,6 +492,7 @@ function frame(t) {
 function measure() { measureIntro(); measureCat(); for (const g of garlands) g.resize(); snow.resize(); fitWeather.resize(); }
 addEventListener('resize', () => { clearTimeout(measure.t); measure.t = setTimeout(measure, 120); });
 fine.addEventListener?.('change', measure);
+wide.addEventListener?.('change', measure);
 measure();
 document.fonts?.ready.then(measure);
 addEventListener('load', measure);

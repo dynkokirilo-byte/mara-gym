@@ -4,7 +4,7 @@
   "private": true,
   "description": "MARA — демо-сайт бренду одягу для залу (портфоліо)",
   "scripts": {
-    "build": "esbuild src/app.js --bundle --minify --format=iife --target=es2019 --outfile=js/app.js && esbuild src/intro.js --bundle --minify --format=iife --target=es2019 --outfile=js/intro.js",
+    "build": "esbuild src/app.js --bundle --minify --format=iife --target=es2019 --outfile=js/app.js && esbuild src/intro.js --bundle --minify --format=iife --target=es2019 --outfile=js/intro.js && node tools/stamp.mjs",
     "watch": "esbuild src/app.js --bundle --format=iife --target=es2019 --outfile=js/app.js --watch"
   },
   "devDependencies": {

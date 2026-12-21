@@ -12,7 +12,7 @@
   <link rel="preload" href="fonts/SofiaSansExtraCondensed-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/GrenzeGotisch-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/fonts.css">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=56ec1496">
 </head>
 <body>
   <!-- Фільтри, якими фарбуються фірмові кольори: телефонна «темна тема» їх не перефарбує -->
@@ -20,6 +20,7 @@
     <defs>
       <filter id="paint-red" color-interpolation-filters="sRGB"><feFlood flood-color="#c3172a"/><feComposite in2="SourceAlpha" operator="in"/></filter>
       <filter id="paint-bone" color-interpolation-filters="sRGB"><feFlood flood-color="#ece6da"/><feComposite in2="SourceAlpha" operator="in"/></filter>
+      <filter id="paint-paper" color-interpolation-filters="sRGB"><feFlood flood-color="#b7b7b7"/><feComposite in2="SourceAlpha" operator="in"/></filter>
       <filter id="paint-ink" color-interpolation-filters="sRGB"><feFlood flood-color="#0b0b0c"/><feComposite in2="SourceAlpha" operator="in"/></filter>
       <symbol id="i-ghost" viewBox="0 0 100 120"><path fill-rule="evenodd" d="M50 2 C31 11 17 28 16 54 C15 74 14 90 9 104 C7 109 5 113 2 118 C10 116 18 111 24 104 C27 110 31 114 37 118 C42 114 46 109 50 103 C54 109 58 114 63 118 C69 114 73 110 76 104 C82 111 90 116 98 118 C95 113 93 109 91 104 C86 90 85 74 84 54 C83 28 69 11 50 2 Z M27 49 C34 51 41 55 46 61 C44 67 37 70 31 66 C27 62 26 56 27 49 Z M73 49 C66 51 59 55 54 61 C56 67 63 70 69 66 C73 62 74 56 73 49 Z"/></symbol>
       <symbol id="i-gift" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M3.5 9.5h17v4h-17zM5 13.5h14V21H5zM12 9.5V21M12 9.5c-1.6-3.4-6.4-4.6-6.6-2-.2 2 4 2 6.6 2zm0 0c1.6-3.4 6.4-4.6 6.6-2 .2 2-4 2-6.6 2z"/></symbol>
@@ -76,17 +77,20 @@
   </div>
 
   <main>
-    <!-- 2. Каталог: на ПК горизонтальний, на телефоні звичайна сітка -->
+    <!-- 2. Каталог: сітка з розділами; на ПК зверху липка панель з категоріями, на телефоні кнопка «Фільтри» -->
     <section class="cat" id="catalog" aria-labelledby="catTitle">
       <div class="cat__pin">
         <div class="cat__head">
           <h2 class="h2" id="catTitle">Каталог <sup id="catCount">16</sup></h2>
           <button class="cat__reset" type="button" id="catReset" hidden>Скинути фільтри<span aria-hidden="true"></span></button>
-          <nav class="rail" id="rail" aria-label="Категорії каталогу">
-            <div class="rail__line"><i id="railFill"></i></div>
-            <div class="rail__labels" id="railLabels"></div>
-          </nav>
         </div>
+        <nav class="cbar" id="cbar" aria-label="Розділи каталогу">
+          <div class="cbar__in">
+            <div class="cbar__cats" id="cbarCats"></div>
+            <button class="cbar__flt" type="button" data-filters><svg aria-hidden="true"><use href="#i-sliders"/></svg><span>Фільтри</span><b class="fbadge" hidden></b></button>
+          </div>
+          <div class="cbar__line"><i id="cbarFill"></i></div>
+        </nav>
         <div class="cat__view">
           <div class="cat__track" id="track"></div>
         </div>
@@ -202,11 +206,11 @@
       <div class="flt__foot"><button class="btn btn--full" type="button" id="fltGo"><span>Показати</span></button></div>
     </section>
   </div>
-  <button class="fltpill" id="fltPill" type="button" data-filters><svg aria-hidden="true"><use href="#i-sliders"/></svg><span>Фільтри</span><b id="fltN" hidden></b></button>
+  <button class="fltpill" id="fltPill" type="button" data-filters><svg aria-hidden="true"><use href="#i-sliders"/></svg><span>Фільтри</span><b class="fbadge" hidden></b></button>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/app.js" defer></script>
-  <script src="js/intro.js" defer></script>
+  <script src="js/app.js?v=b96d4d7b" defer></script>
+  <script src="js/intro.js?v=8b7ba49d" defer></script>
 </body>
 </html>
